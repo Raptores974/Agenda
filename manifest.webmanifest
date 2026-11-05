@@ -1,0 +1,17 @@
+{
+  "name": "Agenda scolaire 2026–2027",
+  "short_name": "Agenda",
+  "description": "Agenda scolaire zone B pour écrire ses devoirs à l’Apple Pencil.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#D9DFE9",
+  "theme_color": "#F5F7FB",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
