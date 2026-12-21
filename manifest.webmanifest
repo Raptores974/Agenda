@@ -1,7 +1,7 @@
 {
-  "name": "Agenda scolaire 2026–2027",
+  "name": "Agenda scolaire",
   "short_name": "Agenda",
-  "description": "Agenda scolaire zone B pour écrire ses devoirs à l’Apple Pencil.",
+  "description": "Agenda scolaire perpétuel zone B pour écrire ses devoirs à l’Apple Pencil.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

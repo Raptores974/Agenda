@@ -1,5 +1,5 @@
 // Garde l'agenda disponible hors connexion. Les pages écrites restent dans IndexedDB, pas ici.
-const CACHE = 'agenda-v1';
+const CACHE = 'agenda-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

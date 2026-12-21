@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Agenda</title>
-<meta name="description" content="Agenda scolaire 2026–2027, zone B, pour écrire ses devoirs à l’Apple Pencil.">
+<meta name="description" content="Agenda scolaire perpétuel, zone B, pour écrire ses devoirs à l’Apple Pencil.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -189,6 +189,9 @@ button{font:inherit;color:inherit}
 .lg i{width:6px;align-self:stretch;border-radius:3px;background:var(--v);flex:none}
 .lg.past{opacity:.55}
 .foot{font-size:13px;color:var(--muted);margin:-10px 0 0}
+.yr{display:flex;align-items:center;gap:4px;margin-left:-10px}
+.yr .btn{flex:none}
+.nodata{margin:0;padding:10px 14px;border-radius:12px;background:var(--chip);font-size:14px;line-height:1.45;max-width:72ch}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:22px 26px}
 .mon h3{margin:0 0 8px;font-family:var(--f-display);font-weight:700;font-stretch:85%;font-size:18px;text-transform:capitalize}
 .dow,.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
@@ -274,12 +277,17 @@ button{font:inherit;color:inherit}
   <div class="sheet-in">
     <div class="sheet-hd">
       <div>
-        <h2 id="sheet-title">Année 2026–2027 · Zone B</h2>
+        <div class="yr">
+          <button class="btn" id="yr-prev" aria-label="Année précédente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+          <h2 id="sheet-title" aria-live="polite">Année 2026–2027 · Zone B</h2>
+          <button class="btn" id="yr-next" aria-label="Année suivante"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
         <p>Académies d’Aix-Marseille, Amiens, Lille, Nancy-Metz, Nantes, Nice, Normandie, Orléans-Tours, Reims, Rennes et Strasbourg. Touchez un jour pour ouvrir sa page.</p>
       </div>
       <button class="btn close" id="sheet-close">Fermer</button>
     </div>
     <div class="legend" id="legend"></div>
+    <p class="nodata" id="nodata" hidden>Le calendrier des vacances de cette année n’est pas encore publié. Les jours fériés sont déjà indiqués, les vacances apparaîtront avec une mise à jour de l’agenda.</p>
     <p class="foot">Départ après les cours, reprise le matin. Chiffres rouges : dimanches et jours fériés. Point bleu : page écrite.</p>
     <div class="months" id="months"></div>
   </div>
@@ -298,21 +306,37 @@ const addD = (d,n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n, 12)
 const diffD = (a,b) => Math.round((b-a)/864e5);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 
-/* ---------- calendrier scolaire zone B (arrêté du 22 octobre 2025) ---------- */
-const VACS = [
-  {id:'ete26', name:"Vacances d’été",           color:'--v-ete',  from:'2026-07-04', to:'2026-08-31', dep:null,         rep:'2026-09-01'},
-  {id:'tou',   name:'Vacances de la Toussaint', color:'--v-tou',  from:'2026-10-18', to:'2026-11-01', dep:'2026-10-17', rep:'2026-11-02'},
-  {id:'noel',  name:'Vacances de Noël',         color:'--v-noel', from:'2026-12-20', to:'2027-01-03', dep:'2026-12-19', rep:'2027-01-04'},
-  {id:'hiv',   name:'Vacances d’hiver',         color:'--v-hiv',  from:'2027-02-21', to:'2027-03-07', dep:'2027-02-20', rep:'2027-03-08'},
-  {id:'pri',   name:'Vacances de printemps',    color:'--v-pri',  from:'2027-04-18', to:'2027-05-02', dep:'2027-04-17', rep:'2027-05-03'},
-  {id:'asc',   name:'Pont de l’Ascension',      color:'--v-asc',  from:'2027-05-06', to:'2027-05-09', dep:'2027-05-05', rep:'2027-05-10'},
-  {id:'ete27', name:'Vacances d’été',           color:'--v-ete',  from:'2027-07-04', to:'2027-09-01', dep:'2027-07-03', rep:'2027-09-02'},
-];
-const VAC_DAY = {}, DEP = {}, REP = {};
-for (const v of VACS){
-  for (let d = mk(v.from); iso(d) <= v.to; d = addD(d,1)) VAC_DAY[iso(d)] = v;
-  if (v.dep) DEP[v.dep] = v;
-  REP[v.rep] = v;
+/* ---------- calendrier scolaire zone B ----------
+   Les vacances changent chaque année : ajoutez ici l'année scolaire suivante dès que le ministère la publie
+   (education.gouv.fr/calendrier-scolaire). Pour chaque période : fin des cours (départ) et reprise des cours.
+   Une année absente garde ses jours fériés, calculés automatiquement, mais n'affiche pas de vacances. */
+const VAC_NAMES = {
+  tou: ['Vacances de la Toussaint', '--v-tou'], noel: ['Vacances de Noël', '--v-noel'], hiv: ['Vacances d’hiver', '--v-hiv'],
+  pri: ['Vacances de printemps', '--v-pri'], asc: ['Pont de l’Ascension', '--v-asc'], ete: ['Vacances d’été', '--v-ete']
+};
+const CAL = {
+  2025: {rentree:'2025-09-01', v:[['tou','2025-10-18','2025-11-03'], ['noel','2025-12-20','2026-01-05'], ['hiv','2026-02-14','2026-03-02'],
+                                 ['pri','2026-04-11','2026-04-27'], ['asc','2026-05-13','2026-05-18'], ['ete','2026-07-04']]},
+  2026: {rentree:'2026-09-01', v:[['tou','2026-10-17','2026-11-02'], ['noel','2026-12-19','2027-01-04'], ['hiv','2027-02-20','2027-03-08'],
+                                 ['pri','2027-04-17','2027-05-03'], ['asc','2027-05-05','2027-05-10'], ['ete','2027-07-03']]},
+  2027: {rentree:'2027-09-02', v:[['tou','2027-10-23','2027-11-08'], ['noel','2027-12-18','2028-01-03'], ['hiv','2028-02-19','2028-03-06'],
+                                 ['pri','2028-04-15','2028-05-01'], ['asc','2028-05-24','2028-05-29'], ['ete','2028-07-08']]},
+};
+const YMIN = 2025, YMAX = 2099;
+const VACS = [], VAC_DAY = {}, DEP = {}, REP = {}, EVENTS = {};
+for (const y of Object.keys(CAL).map(Number).sort((a,b) => a-b)){
+  const C = CAL[y];
+  EVENTS[C.rentree] = 'Rentrée scolaire';
+  for (const [id, dep, rep0] of C.v){
+    // l'été finit à la rentrée suivante si elle est connue, sinon le 31 août
+    const rep = rep0 || (CAL[y+1] ? CAL[y+1].rentree : null);
+    const v = {id, sy:y, name:VAC_NAMES[id][0], color:VAC_NAMES[id][1], dep, rep,
+      from: iso(addD(mk(dep), 1)), to: rep ? iso(addD(mk(rep), -1)) : (y+1)+'-08-31'};
+    VACS.push(v);
+    for (let d = mk(v.from); iso(d) <= v.to; d = addD(d,1)) VAC_DAY[iso(d)] = v;
+    DEP[dep] = v;
+    if (rep) REP[rep] = v;
+  }
 }
 function easter(y){
   const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
@@ -320,13 +344,13 @@ function easter(y){
     mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;
   return new Date(y, mo-1, da, 12);
 }
-const HOL = {}, EVENTS = {'2026-09-01':'Rentrée scolaire','2027-09-02':'Rentrée scolaire'};
-for (const y of [2026, 2027]){
+const HOL = {};
+for (let y = YMIN - 1; y <= YMAX + 2; y++){
   const f = (m,d,n) => { HOL[y+'-'+pad(m)+'-'+pad(d)] = n; };
   f(1,1,'Jour de l’an'); f(5,1,'Fête du Travail'); f(5,8,'Victoire 1945'); f(7,14,'Fête nationale');
   f(8,15,'Assomption'); f(11,1,'Toussaint'); f(11,11,'Armistice 1918'); f(12,25,'Noël');
   const e = easter(y);
-  EVENTS[iso(e)] = 'Pâques';
+  EVENTS[iso(e)] = EVENTS[iso(e)] || 'Pâques';
   HOL[iso(addD(e,1))] = 'Lundi de Pâques';
   HOL[iso(addD(e,39))] = 'Ascension';
   HOL[iso(addD(e,50))] = 'Lundi de Pentecôte';
@@ -344,16 +368,32 @@ function isoWeek(d){
   return Math.ceil(((t - y0) / 864e5 + 1) / 7);
 }
 
-/* ---------- pages : lun, mar, mer, jeu, ven, sam+dim ---------- */
-const START = mk('2026-08-31'), WEEKS = 53;
-const PAGES = [];
-for (let w = 0; w < WEEKS; w++){
-  const mon = addD(START, w*7);
-  for (let d = 0; d < 5; d++){ const dt = addD(mon, d); PAGES.push({type:'day', dates:[dt], key:iso(dt)}); }
-  const sat = addD(mon, 5);
-  PAGES.push({type:'we', dates:[sat, addD(mon, 6)], key:iso(sat)});
+/* ---------- pages d'une année scolaire : lun, mar, mer, jeu, ven, sam+dim ----------
+   L'année Y commence la semaine du 1er septembre Y et finit avec la semaine de la rentrée Y+1,
+   qu'elle partage avec l'année suivante. Les pages sont rangées par date : une page écrite
+   apparaît donc dans les deux années qui la contiennent. */
+function yearStart(y){
+  const s = new Date(y, 8, 1, 12), dow = (s.getDay() + 6) % 7;   // lundi = 0
+  return addD(s, dow >= 5 ? 7 - dow : -dow);
 }
-const N = PAGES.length, END = addD(START, WEEKS*7 - 1);
+const schoolYearOf = d => clamp(d >= yearStart(d.getFullYear()) ? d.getFullYear() : d.getFullYear() - 1, YMIN, YMAX);
+const yearLabel = y => y + '–' + (y + 1);
+let SY = 0, START, END, WEEKS = 0, N = 0;
+const PAGES = [];
+function setYear(y){
+  SY = clamp(y, YMIN, YMAX);
+  START = yearStart(SY);
+  WEEKS = diffD(START, yearStart(SY + 1))/7 + 1;
+  END = addD(START, WEEKS*7 - 1);
+  PAGES.length = 0;
+  for (let w = 0; w < WEEKS; w++){
+    const mon = addD(START, w*7);
+    for (let d = 0; d < 5; d++){ const dt = addD(mon, d); PAGES.push({type:'day', dates:[dt], key:iso(dt)}); }
+    const sat = addD(mon, 5);
+    PAGES.push({type:'we', dates:[sat, addD(mon, 6)], key:iso(sat)});
+  }
+  N = PAGES.length;
+}
 function pageOf(date){
   const n = clamp(diffD(START, date), 0, WEEKS*7 - 1);
   return Math.floor(n/7)*6 + Math.min(n%7, 5);
@@ -361,6 +401,7 @@ function pageOf(date){
 const now = new Date();
 const TODAY = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
 const TODAY_K = iso(TODAY);
+setYear(schoolYearOf(TODAY));
 
 /* ---------- réglages ---------- */
 const LS = {
@@ -721,7 +762,7 @@ function renderStatic(){
     sizeAndDraw(o);
     staticObjs.push(o);
   });
-  earPrev.hidden = !canGo(-1); earNext.hidden = !canGo(1);
+  earPrev.hidden = !canGo(-1) && SY <= YMIN; earNext.hidden = !canGo(1) && SY >= YMAX;
   const first = PAGES[vis[0]].dates[0];
   const label = vis.map(i => { const d = PAGES[i].dates[0]; return PAGES[i].type === 'we' ? `week-end du ${d.getDate()} ${MO[d.getMonth()]}` : `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`; }).join(' et ');
   book.setAttribute('aria-label', 'Agenda ouvert sur ' + label);
@@ -825,13 +866,13 @@ function finishFlip(commit){
 }
 function turn(dir){
   if (flip || drawing.size) return;
-  if (!startFlip(dir)){ bump(dir); return; }
+  if (!startFlip(dir)){ edge(dir); return; }
   animateFlip(1, () => finishFlip(true));
 }
 function bump(dir){
   book.classList.remove('bump-l','bump-r'); void book.offsetWidth;
   book.classList.add(dir > 0 ? 'bump-r' : 'bump-l');
-  toast(dir > 0 ? 'Dernière page de l’agenda' : 'Première page de l’agenda');
+  toast(dir > 0 ? 'Dernière année de l’agenda' : 'Première année de l’agenda');
 }
 
 /* ---------- stylet, doigt, gomme ---------- */
@@ -975,7 +1016,7 @@ function moveSwipe(e){
     if (Math.abs(dy) > 26 && Math.abs(dy) > Math.abs(dx)){ sw.dead = true; return; }
     if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)*1.1) return;
     const dir = dx < 0 ? 1 : -1;
-    if (!startFlip(dir)){ sw.dead = true; bump(dir); return; }
+    if (!startFlip(dir)){ sw.dead = true; edge(dir); return; }
     sw.started = true; sw.dir = dir; sw.x0 = e.clientX;
   }
   const d = e.clientX - sw.x0;
@@ -1050,31 +1091,49 @@ function syncTools(){
 function buildTabs(){
   let h = '';
   for (let k = 0; k < 12; k++){
-    const d = new Date(2026, 8 + k, 1, 12);
+    const d = new Date(SY, 8 + k, 1, 12);
     h += `<button data-y="${d.getFullYear()}" data-m="${d.getMonth()}" aria-label="${MO[d.getMonth()]} ${d.getFullYear()}">${TAB[d.getMonth()]}</button>`;
   }
   tabsEl.innerHTML = h;
-  tabsEl.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    goTo(pageOf(new Date(+b.dataset.y, +b.dataset.m, 1, 12)));
-  });
+}
+/* ---------- changer d'année scolaire ---------- */
+function switchYear(y, page){
+  y = clamp(y, YMIN, YMAX);
+  if (y !== SY){ if (flip) finishFlip(false); setYear(y); buildTabs(); }
+  goTo(typeof page === 'function' ? page() : page);
+}
+function edge(dir){
+  const y = SY + dir;
+  if (y < YMIN || y > YMAX){ bump(dir); return; }
+  const vis = visible(), P0 = PAGES[vis[0]], P1 = PAGES[vis[vis.length-1]];
+  const d = dir > 0 ? addD(P1.dates[P1.dates.length-1], 1) : addD(P0.dates[0], -1);
+  switchYear(y, () => pageOf(d));
+  toast('Année scolaire ' + yearLabel(y));
 }
 
 /* ---------- calendrier de l'année ---------- */
 const fmtS = k => { const d = mk(k); return `${WD_S[d.getDay()]} ${d.getDate()} ${MO_S[d.getMonth()]}`; };
 function openSheet(){
   closePrefs();
+  renderSheet();
+  $('#sheet').hidden = false;
+  $('#sheet-close').focus();
+}
+function renderSheet(){
+  $('#sheet-title').textContent = `Année ${yearLabel(SY)} · Zone B`;
+  $('#yr-prev').disabled = SY <= YMIN; $('#yr-next').disabled = SY >= YMAX;
+  $('#nodata').hidden = !!CAL[SY];
   let lg = '';
   for (const v of VACS){
-    if (!v.dep) continue;
-    const past = v.rep <= TODAY_K;
-    lg += `<div class="lg${past ? ' past' : ''}" style="--v:var(${v.color})"><i></i><div><b>${v.name}</b><span>${fmtS(v.dep)} → ${fmtS(v.rep)}</span></div></div>`;
+    if (v.sy !== SY) continue;
+    const past = (v.rep || v.to) <= TODAY_K;
+    lg += `<div class="lg${past ? ' past' : ''}" style="--v:var(${v.color})"><i></i><div><b>${v.name}</b><span>${fmtS(v.dep)} → ${v.rep ? fmtS(v.rep) : 'rentrée ' + (SY+1)}</span></div></div>`;
   }
-  $('#legend').innerHTML = lg;
+  $('#legend').innerHTML = lg; $('#legend').hidden = !lg;
   const vis = visible().map(i => PAGES[i].key);
   let h = '';
   for (let k = 0; k < 12; k++){
-    const m0 = new Date(2026, 8 + k, 1, 12), y = m0.getFullYear(), m = m0.getMonth();
+    const m0 = new Date(SY, 8 + k, 1, 12), y = m0.getFullYear(), m = m0.getMonth();
     const lead = (m0.getDay() + 6) % 7, days = new Date(y, m+1, 0).getDate();
     h += `<section class="mon"><h3>${MO[m]} ${y}</h3><div class="dow"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div><div class="mgrid">`;
     for (let b = 0; b < lead; b++) h += '<span></span>';
@@ -1091,8 +1150,12 @@ function openSheet(){
     h += '</div></section>';
   }
   $('#months').innerHTML = h;
-  $('#sheet').hidden = false;
-  $('#sheet-close').focus();
+}
+function sheetYear(dir){
+  // ouvre la nouvelle année sur aujourd'hui si elle le contient, sinon sur la semaine de la rentrée
+  const y = SY + dir;
+  switchYear(y, () => TODAY >= START && TODAY <= END ? pageOf(TODAY) : pageOf(mk((CAL[y] && CAL[y].rentree) || iso(START))));
+  renderSheet();
 }
 function closeSheet(){ $('#sheet').hidden = true; }
 
@@ -1163,6 +1226,10 @@ function init(){
   book = $('#book'); staticL = $('#static'); flipL = $('#flip'); earPrev = $('#ear-prev'); earNext = $('#ear-next'); tabsEl = $('#tabs');
   statusEl = $('#status'); statusTx = statusEl.querySelector('span');
   buildTools(); buildTabs();
+  tabsEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    goTo(pageOf(new Date(+b.dataset.y, +b.dataset.m, 1, 12)));
+  });
   cur = pageOf(TODAY < START ? START : TODAY > END ? END : TODAY);
   book.setAttribute('role', 'region');
   book.addEventListener('pointerdown', onDown);
@@ -1176,12 +1243,15 @@ function init(){
   earPrev.addEventListener('click', () => turn(-1));
   earNext.addEventListener('click', () => turn(1));
   $('#b-today').addEventListener('click', () => {
+    if (TODAY < START || TODAY > END){ switchYear(schoolYearOf(TODAY), () => pageOf(TODAY)); return; }
     const t = pageOf(TODAY);
     if (visible().includes(t)){ toast('Vous êtes sur la page d’aujourd’hui'); return; }
     goTo(t);
   });
   $('#b-cal').addEventListener('click', openSheet);
   $('#sheet-close').addEventListener('click', closeSheet);
+  $('#yr-prev').addEventListener('click', () => sheetYear(-1));
+  $('#yr-next').addEventListener('click', () => sheetYear(1));
   $('#months').addEventListener('click', e => { const b = e.target.closest('button.day'); if (!b) return; closeSheet(); goTo(+b.dataset.p); });
   $('#b-undo').addEventListener('click', undo);
   $('#b-redo').addEventListener('click', redo);
